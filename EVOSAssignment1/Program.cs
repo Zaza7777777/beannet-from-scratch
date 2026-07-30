@@ -51,6 +51,13 @@ namespace EVOSAssignment1
 
 
 
+        //ACTUAL TRAINING
+        static double learningRate = 0.1;
+
+        static double[] deltaOutput = new double[Outputs];
+        static double[] deltaHidden = new double[Hidden];
+
+
         static void Main(string[] args)
         {
             //reading in the data
@@ -91,24 +98,105 @@ namespace EVOSAssignment1
         }
 
 
+        static void Train(int p)
+        {
+            // Step 0: run forward pass first, so hiddenValues[] and outputValues[] are up to date for this bean
+            Forward(p);
+
+            // Step 1: compute delta for each OUTPUT neuron
+            for (int o = 0; o < Outputs; o++)
+            {
+                double error = outputArray[p, o] - outputValues[o];      // how wrong were we for this class?
+                deltaOutput[o] = error * outputValues[o] * (1 - outputValues[o]);
+                // the "* output * (1-output)" part is the sigmoid derivative -
+                // it makes bigger corrections when the neuron isn't already saturated near 0 or 1
+            }
+
+            // Step 2: compute delta for each HIDDEN neuron
+            for (int h = 0; h < Hidden; h++)
+            {
+                double error = 0;
+                for (int o = 0; o < Outputs; o++)
+                {
+                    // each hidden neuron's error = sum of (output delta * how strongly this hidden neuron feeds that output)
+                    error += deltaOutput[o] * weightsHiddenOutput[h, o];
+                }
+                deltaHidden[h] = error * hiddenValues[h] * (1 - hiddenValues[h]);
+                // same sigmoid derivative trick, applied to the hidden neuron's own activation
+            }
+
+            // Step 3: update hidden -> output weights, using deltaOutput
+            for (int h = 0; h < Hidden; h++)
+            {
+                for (int o = 0; o < Outputs; o++)
+                {
+                    weightsHiddenOutput[h, o] += learningRate * deltaOutput[o] * hiddenValues[h];
+                }
+            }
+            for (int o = 0; o < Outputs; o++)
+            {
+                biasOutput[o] += learningRate * deltaOutput[o];
+            }
+
+            // Step 4: update input -> hidden weights, using deltaHidden
+            for (int i = 0; i < Inputs; i++)
+            {
+                for (int h = 0; h < Hidden; h++)
+                {
+                    weightsInputHidden[i, h] += learningRate * deltaHidden[h] * inputArray[p, i];
+                }
+            }
+            for (int h = 0; h < Hidden; h++)
+            {
+                biasHidden[h] += learningRate * deltaHidden[h];
+            }
+        }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
         static void Forward(int p)
         {
-            // Stage 1: compute hiddenValues[h] for every hidden neuron
+            //turn the inputs into hidden weights to the 12 hidden
+            //input to hidden layer
+           
             for (int h = 0; h < Hidden; h++)
             {
                 double sum = biasHidden[h];
-                // add up inputArray[p, i] * weightsInputHidden[i, h] for all i
+               
 
-                hiddenValues[h] = Sigmoid(sum);
+                for(int i=0; i < Inputs; i++)
+                {
+                    sum += inputArray[p, i] * weightsInputHidden[i, h];
+                }
+
+                hiddenValues[h] = Sigmoid(sum); //squash between 0 and 1
             }
 
-            // Stage 2: compute outputValues[o] for every output neuron
+            // get the hidden weights to become outputs to the 7 outputs
+            //hidden to output layer
             for (int o = 0; o < Outputs; o++)
             {
                 double sum = biasOutput[o];
-                // add up hiddenValues[h] * weightsHiddenOutput[h, o] for all h
+                
+                for (int h = 0; h < Hidden; h++)
+                {
+                    sum += hiddenValues[h] * weightsHiddenOutput[h, o];
+                }
+
 
                 outputValues[o] = Sigmoid(sum);
             }

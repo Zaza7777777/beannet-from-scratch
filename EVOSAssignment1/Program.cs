@@ -37,7 +37,7 @@ namespace EVOSAssignment1
 
 
         //INITIALIZING THE HIDDEN LAYER (Input and Output)
-        public static int Hidden = 12;    //chost 12 for now
+        public static int Hidden = 8;    //chost 12 for now
 
         static double[,] weightsInputHidden = new double[Inputs, Hidden];  
         static double[] biasHidden = new double[Hidden];                 
@@ -58,6 +58,13 @@ namespace EVOSAssignment1
         static double[] deltaHidden = new double[Hidden];
 
 
+        //Getting to the new stuff in Demo.csv
+        public static int DemoPatterns = 50; // number of beans in Demo.csv
+        static double[,] demoArray = new double[DemoPatterns, Inputs];
+        static string[] classNames = { "DERMASON", "SIRA", "SEKER", "BARBUNYA", "HOROZ", "CALI", "BOMBAY" };
+
+
+
         static void Main(string[] args)
         {
             //reading in the data
@@ -73,8 +80,72 @@ namespace EVOSAssignment1
             //initializeing the weights for the model
             InitializeWeights();
 
-            //Actual Training Part
-            TrainNetwork(200);
+            //Actual Training Part, stop if dont change for a while
+            //TrainNetwork(500, 20);
+
+
+
+
+            //Checking how good the network actually is
+            //var (trainSSE, trainAcc) = Evaluate(trainIndices);
+            //var (testSSE, testAcc) = Evaluate(testIndices);
+
+            //Console.WriteLine($"\nTrain -> SSE: {trainSSE:F4}, Accuracy: {trainAcc:F2}%");
+            //Console.WriteLine($"Test  -> SSE: {testSSE:F4}, Accuracy: {testAcc:F2}%");
+
+            // NEW: try a few configs, log each to the same CSV
+            var etaValues = new double[] { 0.05, 0.1, 0.3 };
+            var hiddenSizes = new int[] { 6, 8, 12 };
+
+            using (var log = new StreamWriter("training_log.csv"))
+            {
+                log.WriteLine("Run,Epoch,TrainSSE,ValSSE,ValAcc");
+
+                foreach (var eta in etaValues)
+                {
+                    foreach (var hSize in hiddenSizes)
+                    {
+                        Hidden = hSize;
+                        learningRate = eta;
+
+                        // resize weight arrays for this hidden size
+                        weightsInputHidden = new double[Inputs, Hidden];
+                        biasHidden = new double[Hidden];
+                        weightsHiddenOutput = new double[Hidden, Outputs];
+                        biasOutput = new double[Outputs];
+                        hiddenValues = new double[Hidden];
+                        deltaHidden = new double[Hidden];
+
+                        InitializeWeights();
+
+                        string runLabel = $"eta{eta}_h{hSize}";
+                        TrainNetwork(500, 20, log, runLabel);
+
+                        var (trainSSE, trainAcc) = Evaluate(trainIndices);
+                        var (testSSE, testAcc) = Evaluate(testIndices);
+
+                        Console.WriteLine($"[{runLabel}] Train SSE={trainSSE:F4} Acc={trainAcc:F2}% | Test SSE={testSSE:F4} Acc={testAcc:F2}%");
+                    }
+                }
+            }
+
+
+
+            // Predicting the 50 unlabeled beans in Demo.csv
+            LoadDemoData();
+            ScaleDemoData();
+
+            Console.WriteLine("\nDemo.csv predictions:");
+            for (int p = 0; p < DemoPatterns; p++)
+            {
+                ForwardDemo(p);
+                int predictedClass = ArgMax(outputValues);
+                Console.WriteLine($"Bean {p + 1}: {classNames[predictedClass]}");
+            }
+
+
+
+
 
 
             for (int p = 0; p < 3; p++)
@@ -98,58 +169,252 @@ namespace EVOSAssignment1
 
         }
 
-        static void TrainNetwork(int maxEpochs)
+
+
+
+
+
+        static void LoadDemoData()
         {
-            for (int epoch = 0; epoch < maxEpochs; epoch++)
+            StreamReader br = new StreamReader("Demo.csv");
+            br.ReadLine(); 
+            string line = br.ReadLine();
+            int p = 0;
+
+            while (line != null)
             {
-                double trainSSE = 0;
+                string[] tokens = line.Split(',');
 
-                foreach (int p in trainIndices)
+                for (int i = 0; i < Inputs; i++)
+                    demoArray[p, i] = double.Parse(tokens[i]);
+
+                p++;
+                line = br.ReadLine();
+            }
+
+            br.Close();
+        }
+
+        static void ScaleDemoData()
+        {
+            for (int p = 0; p < DemoPatterns; p++)
+            {
+                for (int i = 0; i < Inputs; i++)
                 {
-                    Train(p);
-
-                    // after training on this pattern, measure how wrong the network still is
-                    for (int o = 0; o < Outputs; o++)
-                    {
-                        double error = outputArray[p, o] - outputValues[o]; //actual - new
-                        trainSSE += error * error;
-                    }
+                    demoArray[p, i] = (demoArray[p, i] - featureMin[i]) / (featureMax[i] - featureMin[i]);
                 }
+            }
+        }
 
-                if (epoch % 10 == 0)
-                    Console.WriteLine($"Epoch {epoch}: Train SSE = {trainSSE:F4}");
+        static void ForwardDemo(int p)
+        {
+            for (int h = 0; h < Hidden; h++)
+            {
+                double sum = biasHidden[h];
+                for (int i = 0; i < Inputs; i++)
+                    sum += demoArray[p, i] * weightsInputHidden[i, h];
+                hiddenValues[h] = Sigmoid(sum);
+            }
+
+            for (int o = 0; o < Outputs; o++)
+            {
+                double sum = biasOutput[o];
+                for (int h = 0; h < Hidden; h++)
+                    sum += hiddenValues[h] * weightsHiddenOutput[h, o];
+                outputValues[o] = Sigmoid(sum);
             }
         }
 
 
-        static void Train(int p)
-        {
-            // Step 0: run forward pass first, so hiddenValues[] and outputValues[] are up to date for this bean
-            Forward(p);
 
-            // Step 1: compute delta for each OUTPUT neuron
-            for (int o = 0; o < Outputs; o++)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        static void TrainNetwork(int maxEpochs, int patience, StreamWriter log, string runLabel)
+        {
+            double bestValSSE = double.MaxValue;
+            int epochsSinceImprovement = 0;
+
+            double[,] bestWIH = (double[,])weightsInputHidden.Clone();
+            double[] bestBH = (double[])biasHidden.Clone();
+            double[,] bestWHO = (double[,])weightsHiddenOutput.Clone();
+            double[] bestBO = (double[])biasOutput.Clone();
+
+            for (int epoch = 0; epoch < maxEpochs; epoch++)
             {
-                double error = outputArray[p, o] - outputValues[o];      // how wrong were we for this class?
-                deltaOutput[o] = error * outputValues[o] * (1 - outputValues[o]);
-                // the "* output * (1-output)" part is the sigmoid derivative -
-                // it makes bigger corrections when the neuron isn't already saturated near 0 or 1
+                double trainSSE = 0;
+                foreach (int p in trainIndices)
+                {
+                    Train(p);
+                    for (int o = 0; o < Outputs; o++)
+                    {
+                        double error = outputArray[p, o] - outputValues[o];
+                        trainSSE += error * error;
+                    }
+                }
+
+                var (valSSE, valAcc) = Evaluate(valIndices);
+
+                // NEW: write every epoch to the log for plotting
+                log.WriteLine($"{runLabel},{epoch},{trainSSE:F4},{valSSE:F4},{valAcc:F2}");
+
+                if (epoch % 10 == 0)
+                    Console.WriteLine($"[{runLabel}] Epoch {epoch}: Train SSE = {trainSSE:F4}, Val SSE = {valSSE:F4}, Val Acc = {valAcc:F2}%");
+
+                if (valSSE < bestValSSE)
+                {
+                    bestValSSE = valSSE;
+                    epochsSinceImprovement = 0;
+                    bestWIH = (double[,])weightsInputHidden.Clone();
+                    bestBH = (double[])biasHidden.Clone();
+                    bestWHO = (double[,])weightsHiddenOutput.Clone();
+                    bestBO = (double[])biasOutput.Clone();
+                }
+                else
+                {
+                    epochsSinceImprovement++;
+                    if (epochsSinceImprovement >= patience)
+                    {
+                        Console.WriteLine($"[{runLabel}] Early stopping at epoch {epoch}");
+                        break;
+                    }
+                }
             }
 
-            // Step 2: compute delta for each HIDDEN neuron
+            weightsInputHidden = bestWIH;
+            biasHidden = bestBH;
+            weightsHiddenOutput = bestWHO;
+            biasOutput = bestBO;
+        }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        //says the list where the category is in
+        static int ArgMax(double[] arr)
+        {
+            int best = 0;
+            for (int j = 1; j < arr.Length; j++)
+            {
+                if (arr[j] > arr[best])
+                    best = j;
+            }
+            return best;
+        }
+
+        //this says how good the network actually is
+        static (double sse, double accuracyPercent) Evaluate(int[] indices)
+        {
+            double sse = 0;
+            int correct = 0;
+
+            foreach (int p in indices)
+            {
+                Forward(p);//no weight updates
+
+               
+                int predictedClass = ArgMax(outputValues);
+
+               
+                double[] actualRow = new double[Outputs];
+                for (int o = 0; o < Outputs; o++)
+                {
+                    actualRow[o] = outputArray[p, o];
+                    double error = outputArray[p, o] - outputValues[o];
+                    sse += error * error;
+                }
+                int actualClass = ArgMax(actualRow);
+
+                if (predictedClass == actualClass)
+                    correct++;
+            }
+
+            double accuracyPercent = 100.0 * correct / indices.Length;
+            return (sse, accuracyPercent);
+        }
+
+
+
+
+
+
+
+
+
+
+
+      
+
+
+
+
+
+
+        static void Train(int p)
+        {
+           
+            Forward(p);
+
+            
+            for (int o = 0; o < Outputs; o++)
+            {
+                double error = outputArray[p, o] - outputValues[o];    
+                deltaOutput[o] = error * outputValues[o] * (1 - outputValues[o]);
+
+            }
+
+           
             for (int h = 0; h < Hidden; h++)
             {
                 double error = 0;
                 for (int o = 0; o < Outputs; o++)
                 {
-                    // each hidden neuron's error = sum of (output delta * how strongly this hidden neuron feeds that output)
+                    
                     error += deltaOutput[o] * weightsHiddenOutput[h, o];
                 }
                 deltaHidden[h] = error * hiddenValues[h] * (1 - hiddenValues[h]);
-                // same sigmoid derivative trick, applied to the hidden neuron's own activation
+               
             }
 
-            // Step 3: update hidden -> output weights, using deltaOutput
+           
             for (int h = 0; h < Hidden; h++)
             {
                 for (int o = 0; o < Outputs; o++)
@@ -162,7 +427,7 @@ namespace EVOSAssignment1
                 biasOutput[o] += learningRate * deltaOutput[o];
             }
 
-            // Step 4: update input -> hidden weights, using deltaHidden
+           
             for (int i = 0; i < Inputs; i++)
             {
                 for (int h = 0; h < Hidden; h++)

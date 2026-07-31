@@ -73,7 +73,8 @@ namespace EVOSAssignment1
             //initializeing the weights for the model
             InitializeWeights();
 
-
+            //Actual Training Part
+            TrainNetwork(200);
 
 
             for (int p = 0; p < 3; p++)
@@ -95,6 +96,29 @@ namespace EVOSAssignment1
            
             Console.ReadKey();
 
+        }
+
+        static void TrainNetwork(int maxEpochs)
+        {
+            for (int epoch = 0; epoch < maxEpochs; epoch++)
+            {
+                double trainSSE = 0;
+
+                foreach (int p in trainIndices)
+                {
+                    Train(p);
+
+                    // after training on this pattern, measure how wrong the network still is
+                    for (int o = 0; o < Outputs; o++)
+                    {
+                        double error = outputArray[p, o] - outputValues[o]; //actual - new
+                        trainSSE += error * error;
+                    }
+                }
+
+                if (epoch % 10 == 0)
+                    Console.WriteLine($"Epoch {epoch}: Train SSE = {trainSSE:F4}");
+            }
         }
 
 
@@ -151,6 +175,8 @@ namespace EVOSAssignment1
                 biasHidden[h] += learningRate * deltaHidden[h];
             }
         }
+
+
 
 
 

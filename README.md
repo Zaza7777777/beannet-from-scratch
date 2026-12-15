@@ -50,19 +50,19 @@ Every epoch of every run is written to `training_log.csv` (run, epoch, train SSE
 
 ## Run it
 
-1. Open `EVOSAssignment1.sln` in Visual Studio (Windows, .NET Framework 4.7.2).
-2. Make sure `BeanData.csv` and `Demo.csv` are copied to the output folder (set **Copy to Output Directory** to *Copy if newer*).
-3. Press **F5**. The console shows training progress for each configuration, the final train and test scores, and predictions for the 50 demo beans.
+1. Open `BeanNet.sln` in Visual Studio (Windows, .NET Framework 4.7.2).
+2. Press **F5**. `BeanData.csv` and `Demo.csv` are copied to the output folder automatically.
+3. Watch the console: it shows training progress for each configuration, the final train and test scores, and predictions for the 50 demo beans.
 
 ## Project structure
 
 ```
-EVOSAssignment1/
+BeanNet/
 ├── Program.cs        # Data loading, scaling, network, training, evaluation, demo
 ├── BeanData.csv      # 12,311 labelled beans (16 features + class)
 ├── Demo.csv          # 50 unlabelled beans to predict
 └── App.config
-EVOSAssignment1.sln
+BeanNet.sln
 ```
 
 ## Dataset

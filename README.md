@@ -1,6 +1,6 @@
 <div align="center">
 
-# Dry Bean Classifier: a Neural Network from Scratch in C#
+# BeanNet: a Neural Network from Scratch in C#
 
 **A feedforward neural network with hand written backpropagation that sorts dry beans into 7 varieties from 16 shape measurements. No ML libraries.**
 
